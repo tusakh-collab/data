@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Indo Open — Inventory (Barang Masuk & Keluar)</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111827; --card:#1f2937; --line:#334155;
+    --text:#e5e7eb; --muted:#94a3b8; --brand:#ef4444; --brand2:#22c55e;
+    --warn:#f59e0b; --info:#3b82f6;
+  }
+  *{box-sizing:border-box;font-family:'Segoe UI',system-ui,Arial,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--text)}
+  header{background:linear-gradient(90deg,#7f1d1d,#b91c1c);padding:18px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px}
+  header .brand{display:flex;align-items:center;gap:12px}
+  header .brand .logo{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;background:#1f2937}
+  header .clock{font-variant-numeric:tabular-nums;background:rgba(0,0,0,.25);padding:6px 12px;border-radius:8px;font-size:14px}
+  nav{display:flex;gap:6px;background:var(--panel);padding:10px;overflow-x:auto;border-bottom:1px solid var(--line)}
+  nav button{background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;white-space:nowrap}
+  nav button.active{background:var(--card);color:#fff;border-color:var(--line)}
+  main{padding:18px;max-width:1200px;margin:0 auto}
+  .grid{display:grid;gap:14px}
+  .grid-2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .grid-3{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h3{margin:0 0 12px;font-size:15px;color:#fff;border-bottom:1px solid var(--line);padding-bottom:8px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
+  input,select,textarea{width:100%;padding:10px 12px;background:#0b1220;border:1px solid var(--line);color:var(--text);border-radius:8px;font-size:14px;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--info)}
+  input[readonly]{background:#0a0f1d;color:var(--muted)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:8px;border:none;cursor:pointer;font-weight:600;font-size:13px;color:#fff}
+  .btn-primary{background:var(--brand)}
+  .btn-success{background:var(--brand2)}
+  .btn-info{background:var(--info)}
+  .btn-warn{background:var(--warn)}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .btn-sm{padding:6px 10px;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:#0b1220;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  tr:hover td{background:#172033}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+  .tag-in{background:#064e3b;color:#6ee7b7}
+  .tag-out{background:#7f1d1d;color:#fecaca}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .search{flex:1;min-width:200px}
+  .stat{display:flex;justify-content:space-between;background:#0b1220;padding:10px 12px;border-radius:8px;margin-bottom:6px}
+  .stat b{color:#fff}
+  .hide{display:none!important}
+  .qr-modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100}
+  .qr-modal .box{background:#fff;color:#111;padding:24px;border-radius:14px;text-align:center;max-width:340px}
+  .qr-modal h4{margin:0 0 8px}
+  .qr-modal .meta{font-size:12px;color:#444;margin:6px 0;text-align:left}
+  .qr-modal .meta div{margin:2px 0}
+  .footer{color:var(--muted);font-size:12px;text-align:center;margin:30px 0 10px}
+  @media print{nav,.no-print{display:none!important}body{background:#fff;color:#000}.card{border:1px solid #999}}
+  /* ROLE BADGE & VIEWER MODE */
+  .role-badge{padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.25);color:#fff;letter-spacing:.3px}
+  .role-admin{background:#16a34a;border-color:#22c55e}
+  .role-viewer{background:#475569;border-color:#64748b}
+  body.viewer-mode .admin-only{display:none!important}
+  body.viewer-mode form input:not([type=file]),body.viewer-mode form select,body.viewer-mode form textarea{pointer-events:none;opacity:.55}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img id="brand-logo" src="logo.png" alt="Logo SB NET" class="logo" title="Klik untuk ganti logo" onclick="document.getElementById('logo-upload').click()" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 52 52%22><rect width=%2252%22 height=%2252%22 fill=%22%231f2937%22/><text x=%2226%22 y=%2233%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-family=%22Arial%22>SB</text></svg>'">
+    <input type="file" id="logo-upload" accept="image/*" style="display:none">
+    <h1>📦 Indo Open — Data Barang</h1>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button id="role-badge" class="role-badge role-viewer" onclick="toggleRole()" title="Klik untuk ganti mode">👁️ Viewer</button>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<nav>
+  <button data-tab="dashboard" class="active">📊 Dashboard</button>
+  <button data-tab="in" class="admin-only">⬇️ Barang Masuk</button>
+  <button data-tab="out" class="admin-only">⬆️ Barang Keluar</button>
+  <button data-tab="history">🧾 Riwayat</button>
+  <button data-tab="products">🏷️ Produk</button>
+  <button data-tab="settings" class="admin-only">⚙️ Backup</button>
+</nav>
+
+<main>
+
+  <!-- DASHBOARD -->
+  <section id="tab-dashboard">
+    <div class="grid grid-3">
+      <div class="card"><h3>Total Produk</h3><div style="font-size:28px;font-weight:700" id="stat-products">0</div></div>
+      <div class="card"><h3>Total Stok</h3><div style="font-size:28px;font-weight:700;color:#6ee7b7" id="stat-stock">0</div></div>
+      <div class="card"><h3>Transaksi Hari Ini</h3><div style="font-size:28px;font-weight:700;color:#fde68a" id="stat-today">0</div></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>Stok Tersisa per Produk</h3>
+      <div class="toolbar">
+        <input class="search" id="search-stock" placeholder="🔍 Cari produk..."/>
+      </div>
+      <div style="overflow:auto">
+        <table id="tbl-stock">
+          <thead><tr><th>No.</th><th>Produk</th><th>Ukuran</th><th>3 Activity (Photobooth, Reflec, Whell)</th><th>Stok</th><th>Masuk</th><th>Keluar</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- BARANG MASUK -->
+  <section id="tab-in" class="hide">
+    <div class="card">
+      <h3>⬇️ Form Barang Masuk</h3>
+      <form id="form-in" class="grid grid-2">
+        <div><label>Tanggal</label><input name="tanggal" type="date" required></div>
+        <div><label>Hari</label><input name="hari" readonly></div>
+        <div><label>Jam</label><input name="jam" type="time" step="1" required></div>
+        <div><label>Produk</label><select name="productId" required></select></div>
+        <div><label>Jumlah</label><input name="qty" type="number" min="1" required></div>
+        <div><label>PIC Penyerah (dari)</label><input name="picFrom" placeholder="Nama / Supplier" required></div>
+        <div><label>PIC Penerima (oleh)</label><input name="picTo" placeholder="Nama penerima" required></div>
+        <div style="grid-column:1/-1">
+          <label>Foto Serah-Terima (opsional)</label>
+          <div class="row">
+            <input type="file" name="photo" accept="image/*" capture="environment" style="flex:1">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="clearPhoto('in')">Hapus Foto</button>
+          </div>
+          <img id="photo-preview-in" class="hide" style="margin-top:10px;max-width:220px;border-radius:10px;border:1px solid #e5e7eb"/>
+        </div>
+        <div style="grid-column:1/-1"><label>Catatan</label><textarea name="note" rows="2" placeholder="Opsional..."></textarea></div>
+        <div style="grid-column:1/-1" class="row">
+          <button type="submit" class="btn btn-success">💾 Simpan Barang Masuk</button>
+          <button type="reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- BARANG KELUAR -->
+  <section id="tab-out" class="hide">
+    <div class="card">
+      <h3>⬆️ Form Barang Keluar</h3>
+      <form id="form-out" class="grid grid-2">
+        <div><label>Tanggal</label><input name="tanggal" type="date" required></div>
+        <div><label>Hari</label><input name="hari" readonly></div>
+        <div><label>Jam</label><input name="jam" type="time" step="1" required></div>
+        <div><label>Produk</label><select name="productId" required></select></div>
+        <div><label>Jumlah</label><input name="qty" type="number" min="1" required></div>
+        <div><label>PIC Penyerah (dari gudang)</label><input name="picFrom" placeholder="Nama petugas gudang" required></div>
+        <div><label>PIC Penerima (kepada)</label><input name="picTo" placeholder="Nama penerima / customer" required></div>
+        <div style="grid-column:1/-1">
+          <label>Foto Serah-Terima (opsional)</label>
+          <div class="row">
+            <input type="file" name="photo" accept="image/*" capture="environment" style="flex:1">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="clearPhoto('out')">Hapus Foto</button>
+          </div>
+          <img id="photo-preview-out" class="hide" style="margin-top:10px;max-width:220px;border-radius:10px;border:1px solid #e5e7eb"/>
+        </div>
+        <div style="grid-column:1/-1"><label>Catatan / Tujuan</label><textarea name="note" rows="2" placeholder="Mis: Activity Photobooth, Penjualan Moka, dll."></textarea></div>
+        <div style="grid-column:1/-1" class="row">
+          <button type="submit" class="btn btn-primary">💾 Simpan Barang Keluar</button>
+          <button type="reset" class="btn btn-ghost">Reset</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="tab-history" class="hide">
+    <div class="card">
+      <h3>🧾 Riwayat Transaksi</h3>
+      <div class="toolbar">
+        <input class="search" id="search-history" placeholder="🔍 Cari produk, PIC, catatan..."/>
+        <select id="filter-type" style="max-width:160px">
+          <option value="">Semua tipe</option>
+          <option value="IN">Barang Masuk</option>
+          <option value="OUT">Barang Keluar</option>
+        </select>
+        <input type="date" id="filter-date" style="max-width:160px">
+        <button class="btn btn-success btn-sm" onclick="openScanQR()">📷 Scan QR</button>
+        <button class="btn btn-info btn-sm" onclick="downloadCSV()">⬇️ CSV</button>
+        <button class="btn btn-warn btn-sm" onclick="window.print()">🖨️ Print</button>
+      </div>
+      <div style="overflow:auto">
+        <table id="tbl-history">
+          <thead><tr>
+            <th>#</th><th>Tanggal</th><th>Hari</th><th>Jam</th><th>Tipe</th>
+            <th>Produk</th><th>Ukuran</th><th>Qty</th><th>PIC Penyerah</th><th>PIC Penerima</th><th>Catatan</th><th>Aksi</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRODUK -->
+  <section id="tab-products" class="hide">
+    <div class="card">
+      <h3>🏷️ Master Produk</h3>
+      <form id="form-product" class="grid grid-3 admin-only" style="margin-bottom:14px">
+        <div><label>Nama Produk</label><input name="name" required></div>
+        <div><label>Ukuran</label><input name="size" placeholder="S/M/L/XL/-" value="-"></div>
+        <div><label>Kategori</label>
+          <select name="category">
+            <option value="SELL">Sell (Dijual)</option>
+            <option value="ACTIVITY">Activity (Dibagi Kegiatan)</option>
+          </select>
+        </div>
+        <div><label>Stock Awal</label><input name="stock" type="number" min="0" value="0"></div>
+        <div><label>3 Activity (Photobooth, Reflec, Whell)</label><input name="activity" type="number" min="0" value="0"></div>
+        <div style="grid-column:1/-1" class="row">
+          <button type="submit" class="btn btn-success btn-sm">➕ Tambah Produk</button>
+          <button type="button" class="btn btn-info btn-sm" onclick="loadDefaultProducts()">📥 Import Default SB NET</button>
+          <label class="btn btn-warn btn-sm" style="cursor:pointer">📁 Import CSV/Excel<input type="file" id="import-products" accept=".csv,.xlsx,.xls" style="display:none"></label>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="downloadProductTemplate()">📋 Template CSV</button>
+          <input type="hidden" name="id">
+        </div>
+      </form>
+      <div style="overflow:auto">
+        <table id="tbl-products">
+          <thead><tr><th>No.</th><th>Produk</th><th>Ukuran</th><th>Kategori</th><th>Stock Awal</th><th>3 Activity (Photobooth, Reflec, Whell)</th><th>Sisa Stock</th><th>Stok Sekarang</th><th>Aksi</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS / BACKUP -->
+  <section id="tab-settings" class="hide admin-only">
+    <div class="card">
+      <h3>⚙️ Backup & Restore</h3>
+      <p style="color:var(--muted);font-size:13px">Semua data disimpan di browser (localStorage). Backup JSON secara berkala agar tidak hilang.</p>
+      <div class="row">
+        <button class="btn btn-info" onclick="downloadJSON()">⬇️ Download JSON</button>
+        <button class="btn btn-success" onclick="downloadCSV()">⬇️ Download CSV</button>
+        <label class="btn btn-warn admin-only" style="cursor:pointer">📤 Upload JSON<input type="file" accept="application/json" id="upload-json" style="display:none"></label>
+        <button class="btn btn-primary admin-only" onclick="if(confirm('Hapus SEMUA data?'))resetAll()">🗑️ Reset Semua</button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>☁️ Sync ke Google Sheets (Multi-Device)</h3>
+      <p style="color:var(--muted);font-size:13px">Hubungkan ke Google Sheet via Apps Script Web App. Setup sekali → setiap device yang pakai URL ini otomatis melihat data yang sama. ⬆️ Auto-push tiap perubahan + ⬇️ Auto-pull tiap 30 detik. Petunjuk setup lengkap ada di halaman Notion (“Setup Sync ke Google Sheets”).</p>
+      <div style="margin-bottom:10px">
+        <label>Apps Script Web App URL</label>
+        <input id="cloud-url" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn btn-info btn-sm" onclick="saveCloudUrl()">💾 Simpan URL</button>
+        <button class="btn btn-success btn-sm admin-only" onclick="pushToCloud(true)">⬆️ Push ke Cloud</button>
+        <button class="btn btn-warn btn-sm" onclick="pullFromCloud(true)">⬇️ Pull dari Cloud</button>
+        <label class="btn btn-ghost btn-sm admin-only" style="display:inline-flex;align-items:center;gap:8px">
+          <input type="checkbox" id="cloud-auto" style="width:auto;margin:0"> Auto-sync setiap perubahan
+        </label>
+      </div>
+      <div id="cloud-status" style="font-size:12px;color:var(--muted)">Belum terhubung.</div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>👤 Mode Akses (Admin vs Viewer)</h3>
+      <p style="color:var(--muted);font-size:13px">
+        <b style="color:#86efac">🛡️ Admin</b> = bisa input / edit / hapus / push ke Cloud. <br>
+        <b style="color:#cbd5e1">👁️ Viewer</b> = read-only, hanya auto-pull data dari Cloud (tidak bisa mengubah apapun). <br>
+        💡 <i>Tip:</i> set <b>hanya 1 perangkat sebagai Admin</b>, semua device lain biarkan Viewer. Aman dari bentrok data.
+      </p>
+      <div class="row">
+        <button class="btn btn-info btn-sm" onclick="toggleRole()">🔄 Ganti Mode</button>
+        <div id="role-info" style="font-size:13px;align-self:center;margin-left:8px"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">© SB NET Event Organizer & Creative Solutions — Inventory System v1.0</div>
+</main>
+
+<!-- QR MODAL -->
+<div id="qr-modal" class="qr-modal hide" onclick="if(event.target.id==='qr-modal')closeQR()">
+  <div class="box">
+    <h4 id="qr-title">QR Transaksi</h4>
+    <div id="qr-code" style="display:flex;justify-content:center;margin:10px 0"></div>
+    <div class="meta" id="qr-meta"></div>
+    <div class="row" style="justify-content:center;margin-top:8px">
+      <button class="btn btn-info btn-sm" onclick="printQR()">🖨️ Print</button>
+      <button class="btn btn-ghost btn-sm" style="color:#111;border-color:#ccc" onclick="closeQR()">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCAN QR MODAL -->
+<div id="scan-modal" class="qr-modal hide" onclick="if(event.target.id==='scan-modal')closeScanQR()">
+  <div class="box" style="max-width:420px">
+    <h4>📷 Scan QR (Verifikasi Serah-Terima)</h4>
+    <div style="display:flex;justify-content:center;margin:10px 0">
+      <video id="scan-video" style="width:320px;max-width:100%;border-radius:12px;background:#000" playsinline></video>
+    </div>
+    <div class="meta" id="scan-result" style="white-space:pre-wrap"></div>
+    <div class="row" style="justify-content:center;margin-top:8px;flex-wrap:wrap">
+      <button class="btn btn-info btn-sm" onclick="startScanQR()">▶️ Mulai</button>
+      <button class="btn btn-warn btn-sm" onclick="stopScanQR()">⏹️ Stop</button>
+      <button class="btn btn-ghost btn-sm" style="color:#111;border-color:#ccc" onclick="closeScanQR()">Tutup</button>
+    </div>
+    <div style="margin-top:10px;font-size:12px;color:#666;text-align:left">
+      Catatan: perlu izin kamera. Jika tidak bisa scan, coba pakai Chrome / Edge terbaru.
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ DATA LAYER ============ */
+const LS_PRODUCTS = 'sbnet_products';
+const LS_TRX = 'sbnet_trx';
+let products = JSON.parse(localStorage.getItem(LS_PRODUCTS) || '[]');
+let trx = JSON.parse(localStorage.getItem(LS_TRX) || '[]');
+const saveProducts = ()=>{localStorage.setItem(LS_PRODUCTS, JSON.stringify(products)); scheduleCloudPush();};
+const saveTrx = ()=>{localStorage.setItem(LS_TRX, JSON.stringify(trx)); scheduleCloudPush();};
+const uid = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const HARI = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+
+/* ============ CLOCK & DATE HELPERS ============ */
+function now(){
+  const d = new Date();
+  return {
+    tanggal: d.toISOString().slice(0,10),
+    hari: HARI[d.getDay()],
+    jam: d.toTimeString().slice(0,8)
+  };
+}
+setInterval(()=>{
+  const d=new Date();
+  document.getElementById('clock').textContent =
+    HARI[d.getDay()]+', '+d.toLocaleDateString('id-ID')+' — '+d.toLocaleTimeString('id-ID');
+},1000);
+
+/* ============ TABS ============ */
+document.querySelectorAll('nav button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.querySelectorAll('main > section').forEach(s=>s.classList.add('hide'));
+    document.getElementById('tab-'+b.dataset.tab).classList.remove('hide');
+    if(b.dataset.tab==='in'||b.dataset.tab==='out')prefillForm(b.dataset.tab);
+    render();
+  };
+});
+
+/* ============ PREFILL FORM (auto tanggal/hari/jam) ============ */
+function prefillForm(tab){
+  const f = document.getElementById('form-'+tab);
+  const n = now();
+  f.tanggal.value = n.tanggal;
+  f.hari.value    = n.hari;
+  f.jam.value     = n.jam;
+  // refresh product dropdown
+  const opts = products.map(p=>`<option value="${p.id}">${p.name} — ${p.size}</option>`).join('');
+  f.productId.innerHTML = '<option value="">-- pilih produk --</option>'+opts;
+  // auto-update hari saat tanggal diubah
+  f.tanggal.oninput = ()=>{ if(f.tanggal.value){ f.hari.value = HARI[new Date(f.tanggal.value).getDay()]; }};
+  // photo preview handler
+  if(f.photo){
+    f.photo.onchange = ()=>previewPhoto(tab);
+  }
+}
+
+function previewPhoto(tab){
+  const f = document.getElementById('form-'+tab);
+  const img = document.getElementById('photo-preview-'+tab);
+  const file = f.photo && f.photo.files ? f.photo.files[0] : null;
+  if(!img) return;
+  if(!file){ img.src=''; img.classList.add('hide'); return; }
+  const r = new FileReader();
+  r.onload = ()=>{ img.src = String(r.result||''); img.classList.remove('hide'); };
+  r.readAsDataURL(file);
+}
+function clearPhoto(tab){
+  const f = document.getElementById('form-'+tab);
+  if(f && f.photo){ f.photo.value=''; }
+  const img = document.getElementById('photo-preview-'+tab);
+  if(img){ img.src=''; img.classList.add('hide'); }
+}
+
+function readPhotoDataUrl(file){
+  return new Promise(resolve=>{
+    if(!file) return resolve(null);
+    const r = new FileReader();
+    r.onload = ()=>{
+      const s = String(r.result||'');
+      resolve(s);
+    };
+    r.onerror = ()=>resolve(null);
+    r.readAsDataURL(file);
+  });
+}
+
+async function uploadPhotoToCloud(dataUrl, fileName){
+  if(!cloudUrl) return null;
+  try{
+    const res = await fetch(cloudUrl,{
+      method:'POST',
+      body: JSON.stringify({
+        action:'uploadPhoto',
+        fileName: fileName || ('serah_terima_'+now().tanggal+'.jpg'),
+        mimeType: 'image/jpeg',
+        dataUrl
+      })
+    });
+    const d = await res.json();
+    if(!d.ok) throw new Error(d.error||'Upload error');
+    return { photoUrl: d.photoUrl, fileId: d.fileId };
+  }catch(err){
+    alert('⚠️ Upload foto ke Google Drive gagal: '+(err && err.message ? err.message : err)+'\nFoto akan disimpan lokal saja.');
+    return null;
+  }
+}
+
+/* ============ SUBMIT BARANG MASUK ============ */
+document.getElementById('form-in').onsubmit = e=>{
+  e.preventDefault();
+  if(role==='viewer') return alert('👁️ Mode Viewer: tidak bisa input. Ganti ke Mode Admin dulu di tab ⚙️ Backup.');
+  const fd = new FormData(e.target);
+  const file = e.target.photo && e.target.photo.files ? e.target.photo.files[0] : null;
+  const t = {
+    id: uid(), type:'IN',
+    tanggal: fd.get('tanggal'), hari: fd.get('hari'), jam: fd.get('jam'),
+    productId: fd.get('productId'), qty: +fd.get('qty'),
+    picFrom: fd.get('picFrom').trim(), picTo: fd.get('picTo').trim(),
+    note: (fd.get('note')||'').trim(),
+    photo: null,
+    createdAt: new Date().toISOString()
+  };
+  if(!t.productId) return alert('Pilih produk dulu!');
+  readPhotoDataUrl(file).then(async dataUrl=>{
+    if(dataUrl && cloudUrl){
+      const up = await uploadPhotoToCloud(dataUrl, 'serah_terima_IN_'+t.id+'.jpg');
+      if(up && up.photoUrl){
+        t.photoUrl = up.photoUrl;
+        t.photoId = up.fileId;
+        t.photo = null; // keep local small
+      } else {
+        t.photo = dataUrl;
+      }
+    } else {
+      t.photo = dataUrl;
+    }
+    trx.push(t); saveTrx();
+    showQR(t);
+    e.target.reset(); clearPhoto('in'); prefillForm('in');
+    render();
+  });
+};
+
+/* ============ SUBMIT BARANG KELUAR ============ */
+document.getElementById('form-out').onsubmit = e=>{
+  e.preventDefault();
+  if(role==='viewer') return alert('👁️ Mode Viewer: tidak bisa input. Ganti ke Mode Admin dulu di tab ⚙️ Backup.');
+  const fd = new FormData(e.target);
+  const file = e.target.photo && e.target.photo.files ? e.target.photo.files[0] : null;
+  const productId = fd.get('productId');
+  const qty = +fd.get('qty');
+  const sisa = stockOf(productId);
+  if(qty > sisa){
+    if(!confirm(`Stok hanya ${sisa}. Tetap simpan? (akan minus)`)) return;
+  }
+  const t = {
+    id: uid(), type:'OUT',
+    tanggal: fd.get('tanggal'), hari: fd.get('hari'), jam: fd.get('jam'),
+    productId, qty,
+    picFrom: fd.get('picFrom').trim(), picTo: fd.get('picTo').trim(),
+    note: (fd.get('note')||'').trim(),
+    photo: null,
+    createdAt: new Date().toISOString()
+  };
+  readPhotoDataUrl(file).then(async dataUrl=>{
+    if(dataUrl && cloudUrl){
+      const up = await uploadPhotoToCloud(dataUrl, 'serah_terima_OUT_'+t.id+'.jpg');
+      if(up && up.photoUrl){
+        t.photoUrl = up.photoUrl;
+        t.photoId = up.fileId;
+        t.photo = null;
+      } else {
+        t.photo = dataUrl;
+      }
+    } else {
+      t.photo = dataUrl;
+    }
+    trx.push(t); saveTrx();
+    showQR(t);
+    e.target.reset(); clearPhoto('out'); prefillForm('out');
+    render();
+  });
+};
+
+/* ============ PRODUCT FORM ============ */
+document.getElementById('form-product').onsubmit = e=>{
+  e.preventDefault();
+  if(role==='viewer') return alert('👁️ Mode Viewer: tidak bisa edit produk. Ganti ke Mode Admin dulu.');
+  const fd = new FormData(e.target);
+  const id = fd.get('id');
+  const data = {
+    name: fd.get('name').trim(),
+    size: fd.get('size').trim()||'-',
+    category: (fd.get('category')||'SELL').toString(),
+    stock: +fd.get('stock')||0,
+    activity: +fd.get('activity')||0
+  };
+  if(id){
+    const p = products.find(x=>x.id===id); Object.assign(p,data);
+  } else {
+    products.push({id:uid(),...data});
+  }
+  saveProducts(); e.target.reset(); e.target.size.value='-'; e.target.category.value='SELL'; e.target.stock.value=0; e.target.activity.value=0; e.target.id.value='';
+  render();
+};
+
+function editProduct(id){
+  if(role==='viewer') return;
+  const p = products.find(x=>x.id===id); if(!p) return;
+  const f = document.getElementById('form-product');
+  f.id.value=p.id; f.name.value=p.name; f.size.value=p.size; f.category.value=p.category||'SELL'; f.stock.value=p.stock; f.activity.value=p.activity||0;
+  document.querySelector('nav button[data-tab="products"]').click();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function delProduct(id){
+  if(role==='viewer') return;
+  if(!confirm('Hapus produk ini?'))return;
+  products = products.filter(x=>x.id!==id);
+  saveProducts(); render();
+}
+
+/* ============ TRANSACTION ACTIONS ============ */
+function editTrx(id){
+  if(role==='viewer') return;
+  const t = trx.find(x=>x.id===id); if(!t) return;
+  const newQty = prompt('Edit jumlah:', t.qty);
+  if(newQty===null) return;
+  const newNote = prompt('Edit catatan:', t.note||'');
+  t.qty = +newQty||t.qty; t.note = newNote||'';
+  saveTrx(); render();
+}
+function delTrx(id){
+  if(role==='viewer') return;
+  if(!confirm('Hapus transaksi ini?'))return;
+  trx = trx.filter(x=>x.id!==id); saveTrx(); render();
+}
+
+/* ============ STOCK CALC ============ */
+function stockOf(pid){
+  const p = products.find(x=>x.id===pid); if(!p) return 0;
+  const masuk  = trx.filter(t=>t.productId===pid && t.type==='IN').reduce((s,t)=>s+t.qty,0);
+  const keluar = trx.filter(t=>t.productId===pid && t.type==='OUT').reduce((s,t)=>s+t.qty,0);
+  return (+p.stock||0) - (+p.activity||0) + masuk - keluar;
+}
+function sumIn(pid){return trx.filter(t=>t.productId===pid && t.type==='IN').reduce((s,t)=>s+t.qty,0);}
+function sumOut(pid){return trx.filter(t=>t.productId===pid && t.type==='OUT').reduce((s,t)=>s+t.qty,0);}
+function productName(pid){const p=products.find(x=>x.id===pid);return p?p.name+' — '+p.size:'(produk dihapus)';}
+
+/* ============ RENDER ============ */
+function render(){
+  // dashboard
+  document.getElementById('stat-products').textContent = products.length;
+  document.getElementById('stat-stock').textContent = products.reduce((s,p)=>s+stockOf(p.id),0);
+  const today = now().tanggal;
+  document.getElementById('stat-today').textContent = trx.filter(t=>t.tanggal===today).length;
+
+  // stock table
+  const qs = (document.getElementById('search-stock').value||'').toLowerCase();
+  const stockBody = document.querySelector('#tbl-stock tbody');
+  stockBody.innerHTML = products
+    .filter(p=>(p.name+' '+p.size).toLowerCase().includes(qs))
+    .map((p,i)=>`<tr><td>${i+1}</td><td>${p.name}</td><td>${p.size}</td>
+      <td style="color:#fde68a">-${p.activity||0}</td>
+      <td><b>${stockOf(p.id)}</b></td>
+      <td style="color:#6ee7b7">+${sumIn(p.id)}</td>
+      <td style="color:#fecaca">-${sumOut(p.id)}</td></tr>`).join('') ||
+    '<tr><td colspan="7" style="text-align:center;color:#94a3b8">Belum ada produk. Tambah di tab Produk.</td></tr>';
+
+  // history table
+  const qh = (document.getElementById('search-history').value||'').toLowerCase();
+  const ft = document.getElementById('filter-type').value;
+  const fd = document.getElementById('filter-date').value;
+  const histBody = document.querySelector('#tbl-history tbody');
+  histBody.innerHTML = trx.slice().reverse()
+    .filter(t=>{
+      if(ft && t.type!==ft)return false;
+      if(fd && t.tanggal!==fd)return false;
+      if(qh){
+        const s = (productName(t.productId)+' '+t.picFrom+' '+t.picTo+' '+(t.note||'')).toLowerCase();
+        if(!s.includes(qh))return false;
+      }
+      return true;
+    })
+    .map((t,i)=>`<tr>
+      <td>${i+1}</td><td>${t.tanggal}</td><td>${t.hari}</td><td>${t.jam}</td>
+      <td><span class="tag ${t.type==='IN'?'tag-in':'tag-out'}">${t.type==='IN'?'MASUK':'KELUAR'}</span></td>
+      <td>${(products.find(x=>x.id===t.productId)||{}).name||'(produk dihapus)'}</td><td>${(products.find(x=>x.id===t.productId)||{}).size||'-'}</td><td><b>${t.qty}</b></td>
+      <td>${t.picFrom}</td><td>${t.picTo}</td><td>${t.note||'-'}</td>
+      <td class="no-print">
+        <button class="btn btn-info btn-sm" onclick="showQRById('${t.id}')">QR</button>
+        ${role==='admin' ? `<button class="btn btn-warn btn-sm" onclick="editTrx('${t.id}')">✏️</button><br>        <button class="btn btn-primary btn-sm" onclick="delTrx('${t.id}')">🗑️</button>` : ''}
+      </td></tr>`).join('') ||
+    '<tr><td colspan="12" style="text-align:center;color:#94a3b8">Belum ada transaksi.</td></tr>';
+
+  // products table
+  const pBody = document.querySelector('#tbl-products tbody');
+  const catLabel = c=> c==='ACTIVITY' ? 'Activity' : 'Sell';
+  pBody.innerHTML = products.map((p,i)=>`<tr>
+    <td>${i+1}</td><td>${p.name}</td><td>${p.size}</td><td>${catLabel(p.category)}</td><td>${p.stock}</td><td style="color:#fde68a">${p.activity||0}</td><td style="color:#fbbf24"><b>${(+p.stock||0)-(+p.activity||0)}</b></td><td><b>${stockOf(p.id)}</b></td>
+    <td>
+      ${role==='admin' ? `<button class="btn btn-warn btn-sm" onclick="editProduct('${p.id}')">✏️</button><br>      <button class="btn btn-primary btn-sm" onclick="delProduct('${p.id}')">🗑️</button>` : '<span style="color:#64748b;font-size:11px">read-only</span>'}
+    </td></tr>`).join('') ||
+    '<tr><td colspan="9" style="text-align:center;color:#94a3b8">Belum ada produk.</td></tr>';
+}
+['search-stock','search-history','filter-type','filter-date'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',render);
+});
+
+/* ============ QR CODE ============ */
+let currentQR=null;
+function showQRById(id){const t=trx.find(x=>x.id===id);if(t)showQR(t);}
+function showQR(t){
+  const payload = {
+    id: t.id, type: t.type,
+    tanggal: t.tanggal, hari: t.hari, jam: t.jam,
+    produk: productName(t.productId), qty: t.qty,
+    dari: t.picFrom, kepada: t.picTo, catatan: t.note
+  };
+  const txt = JSON.stringify(payload);
+  document.getElementById('qr-title').textContent =
+    (t.type==='IN'?'⬇️ Barang Masuk':'⬆️ Barang Keluar')+' — '+t.id;
+  const meta = document.getElementById('qr-meta');
+  meta.innerHTML = `
+    <div><b>Tanggal:</b> ${t.hari}, ${t.tanggal} ${t.jam}</div>
+    <div><b>Produk:</b> ${productName(t.productId)}</div>
+    <div><b>Qty:</b> ${t.qty}</div>
+    <div><b>Dari:</b> ${t.picFrom}</div>
+    <div><b>Kepada:</b> ${t.picTo}</div>
+    <div><b>Catatan:</b> ${t.note||'-'}</div>
+    ${t.photoUrl ? `<div style="margin-top:8px"><b>Foto:</b><br><a href="${t.photoUrl}" target="_blank">Buka foto (Google Drive)</a></div>` : (t.photo ? `<div style="margin-top:8px"><b>Foto:</b><br><img src="${t.photo}" style="max-width:220px;border-radius:10px;border:1px solid #ddd"/></div>` : '')}`;
+  const wrap = document.getElementById('qr-code'); wrap.innerHTML='';
+  currentQR = new QRCode(wrap,{text:txt,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
+  document.getElementById('qr-modal').classList.remove('hide');
+}
+function closeQR(){document.getElementById('qr-modal').classList.add('hide');}
+function printQR(){
+  const w=window.open('','_blank');
+  w.document.write('<html><head><title>QR</title></head><body style="text-align:center;font-family:sans-serif">'+
+    document.querySelector('#qr-modal .box').innerHTML+'</body></html>');
+  w.document.close(); w.print();
+}
+
+/* ============ SCAN QR VIA CAMERA (VERIFICATION) ============ */
+let scanStream=null;
+let scanTimer=null;
+let scanDetector=null;
+
+function openScanQR(){
+  document.getElementById('scan-modal').classList.remove('hide');
+  document.getElementById('scan-result').textContent = 'Klik "Mulai" untuk mengaktifkan kamera.';
+}
+function closeScanQR(){
+  stopScanQR();
+  document.getElementById('scan-modal').classList.add('hide');
+}
+async function startScanQR(){
+  const video = document.getElementById('scan-video');
+  const out = document.getElementById('scan-result');
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    out.textContent = 'Browser tidak mendukung akses kamera.';
+    return;
+  }
+  if(!('BarcodeDetector' in window)){
+    out.textContent = 'BarcodeDetector tidak tersedia di browser ini.\nGunakan Chrome/Edge terbaru, atau minta saya tambahkan library scanner eksternal.';
+    return;
+  }
+  try{
+    stopScanQR();
+    scanDetector = new BarcodeDetector({formats:['qr_code']});
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio:false });
+    video.srcObject = scanStream;
+    await video.play();
+    out.textContent = 'Scanning... arahkan kamera ke QR.';
+    scanTimer = setInterval(async ()=>{
+      try{
+        if(video.readyState < 2) return;
+        const codes = await scanDetector.detect(video);
+        if(!codes || !codes.length) return;
+        const raw = (codes[0].rawValue || '').trim();
+        if(!raw) return;
+        // Stop once got a code
+        stopScanQR();
+        handleScannedPayload(raw);
+      }catch(e){}
+    }, 250);
+  }catch(err){
+    out.textContent = 'Gagal akses kamera: '+ (err && err.message ? err.message : err);
+  }
+}
+function stopScanQR(){
+  if(scanTimer){ clearInterval(scanTimer); scanTimer=null; }
+  const video = document.getElementById('scan-video');
+  if(video){ try{ video.pause(); }catch(e){} video.srcObject = null; }
+  if(scanStream){
+    try{ scanStream.getTracks().forEach(t=>t.stop()); }catch(e){}
+    scanStream=null;
+  }
+}
+function safeStr(v){ return (v===undefined || v===null) ? '' : String(v); }
+function handleScannedPayload(raw){
+  const out = document.getElementById('scan-result');
+  let data=null;
+  try{
+    data = JSON.parse(raw);
+  }catch(e){
+    out.textContent = 'QR terbaca, tapi format bukan JSON.\n\nIsi QR:\n'+raw;
+    return;
+  }
+  const id = safeStr(data.id);
+  const t = trx.find(x=>String(x.id)===id);
+  if(!t){
+    out.textContent =
+      '⚠️ ID transaksi tidak ditemukan di data lokal.\n'+
+      'Kemungkinan: device ini belum Pull data terbaru dari Cloud.\n\n'+
+      'Detail dari QR:\n'+JSON.stringify(data,null,2);
+    return;
+  }
+  // Basic field check
+  const ok =
+    safeStr(data.type) === safeStr(t.type) &&
+    safeStr(data.tanggal) === safeStr(t.tanggal) &&
+    safeStr(data.jam) === safeStr(t.jam) &&
+    safeStr(data.dari) === safeStr(t.picFrom) &&
+    safeStr(data.kepada) === safeStr(t.picTo) &&
+    Number(data.qty) === Number(t.qty);
+
+  const p = products.find(x=>x.id===t.productId)||{name:'(produk dihapus)',size:'-'};
+  out.textContent =
+    (ok ? '✅ VERIFIKASI OK — data QR cocok dengan transaksi.\n\n' : '⚠️ PERINGATAN — ada perbedaan data antara QR dan transaksi.\n\n')+
+    'Transaksi di sistem:\n'+
+    JSON.stringify({
+      id: t.id, type: t.type,
+      tanggal: t.tanggal, hari: t.hari, jam: t.jam,
+      produk: p.name+' — '+p.size, qty: t.qty,
+      dari: t.picFrom, kepada: t.picTo, catatan: t.note||''
+    }, null, 2) +
+    '\n\nData dari QR:\n' + JSON.stringify(data,null,2);
+}
+
+/* ============ EXPORT / IMPORT ============ */
+function downloadCSV(){
+  const head = 'No;Tanggal;Hari;Jam;Tipe;Produk;Ukuran;Qty;PIC_Penyerah;PIC_Penerima;Catatan';
+  const lines = trx.map((t,i)=>{
+    const p=products.find(x=>x.id===t.productId)||{name:'?',size:'-'};
+    return [i+1,t.tanggal,t.hari,t.jam,t.type==='IN'?'MASUK':'KELUAR',p.name,p.size,t.qty,t.picFrom,t.picTo,(t.note||'').replace(/[;\n]/g,' ')].join(';');
+  });
+  const blob = new Blob(['\uFEFF'+head+'\n'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='sbnet_inventory_'+now().tanggal+'.csv'; a.click();
+}
+function downloadJSON(){
+  const data = {exported:new Date().toISOString(),products,trx};
+  const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='sbnet_inventory_'+now().tanggal+'.json'; a.click();
+}
+document.getElementById('upload-json').onchange = e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const d=JSON.parse(r.result);
+      if(!confirm('Replace data sekarang dengan data dari file?'))return;
+      products = d.products||[]; trx = d.trx||[];
+      saveProducts(); saveTrx(); render();
+      alert('Restore berhasil!');
+    }catch(err){alert('File JSON tidak valid');}
+  };
+  r.readAsText(f);
+};
+function resetAll(){products=[];trx=[];saveProducts();saveTrx();render();}
+
+/* ============ DEFAULT PRODUCTS (SB NET) ============ */
+function loadDefaultProducts(){
+  if(products.length && !confirm('Tambah produk default ke daftar yang ada?'))return;
+  const def = [
+    ['Sticker Packs','-',1000,0],
+    ['Racket Bag - Acrylic Keychain','-',600,0],
+    ['Kok Merah - Acrylic Keychain','-',0,0],
+    ['Kok Hitam - Acrylic Keychain','-',0,0],
+    ['Raket Merah Putih - Acrylic Keychain','-',0,0],
+    ['Raket Hitam Biru - Acrylic Keychain','-',0,0],
+    ['Racket Duffle Bag','-',403,20],
+    ['Track Jacket Gray Red','S',25,5],['Track Jacket Gray Red','M',50,5],['Track Jacket Gray Red','L',50,5],['Track Jacket Gray Red','XL',50,5],['Track Jacket Gray Red','2XL',25,5],
+    ['Oversized Hoodie Gray','S',15,5],['Oversized Hoodie Gray','M',37,5],['Oversized Hoodie Gray','L',21,5],['Oversized Hoodie Gray','XL',23,5],['Oversized Hoodie Gray','2XL',14,5],
+    ['Jersey Sublim Black Serve Cold','S',30,5],['Jersey Sublim Black Serve Cold','M',29,5],['Jersey Sublim Black Serve Cold','L',79,5],['Jersey Sublim Black Serve Cold','XL',79,5],['Jersey Sublim Black Serve Cold','2XL',30,5],
+    ['Jersey Sublim Red','S',19,5],['Jersey Sublim Red','M',49,5],['Jersey Sublim Red','L',20,5],['Jersey Sublim Red','XL',69,5],['Jersey Sublim Red','2XL',20,5],
+    ['Kaos Oblong Club De Badminton Navy','S',25,5],['Kaos Oblong Club De Badminton Navy','M',9,0],['Kaos Oblong Club De Badminton Navy','L',29,5],['Kaos Oblong Club De Badminton Navy','XL',50,5],['Kaos Oblong Club De Badminton Navy','2XL',25,5],
+    ['Topi PB Djarum 2026 Black -01','All Size',250,50],
+    ['Topi PB Djarum 2026 Navy -02','All Size',250,50],
+    ['Tote Bag Indonesia PB Djarum-2026 red-02','-',500,20],
+    ['Sticker Packs 2','-',4000,0]
+  ];
+  def.forEach(([name,size,stock,activity])=>products.push({id:uid(),name,size,category:'SELL',stock,activity}));
+  saveProducts(); render();
+  alert('Produk default ditambahkan!');
+}
+
+/* ============ IMPORT PRODUCTS FROM CSV/EXCEL ============ */
+function downloadProductTemplate(){
+  const head = 'Nama;Ukuran;Kategori;Stok Awal;Activity';
+  const sample = [
+    'Track Jacket Gray Red;M;SELL;50;5',
+    'Merch Activity Pack;-;ACTIVITY;500;0',
+    'Sticker Packs;-;SELL;1000;0'
+  ];
+  const blob = new Blob(['﻿'+head+'\n'+sample.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='template_produk_sbnet.csv'; a.click();
+}
+
+function normalizeHeader(h){return String(h||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'');}
+function pickColumn(headers, candidates){
+  for(let i=0;i<headers.length;i++){
+    const h = normalizeHeader(headers[i]);
+    if(!h) continue;
+    if(candidates.some(c=>h===c)) return i;
+  }
+  for(let i=0;i<headers.length;i++){
+    const h = normalizeHeader(headers[i]);
+    if(!h) continue;
+    if(candidates.some(c=>h.includes(c))) return i;
+  }
+  return -1;
+}
+
+function parseCSVText(text){
+  // Auto-detect separator (; vs ,)
+  const firstLine = text.split(/\r?\n/)[0]||'';
+  const sep = (firstLine.match(/;/g)||[]).length > (firstLine.match(/,/g)||[]).length ? ';' : ',';
+  const rows = [];
+  let cur='', row=[], inQ=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i], n=text[i+1];
+    if(c==='"'){ if(inQ && n==='"'){ cur+='"'; i++; } else inQ=!inQ; }
+    else if(c===sep && !inQ){ row.push(cur); cur=''; }
+    else if((c==='\n'||c==='\r') && !inQ){ if(c==='\r' && n==='\n') i++; row.push(cur); rows.push(row); row=[]; cur=''; }
+    else cur+=c;
+  }
+  if(cur.length||row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r=>r.some(c=>String(c).trim()!==''));
+}
+
+function applyImportedProducts(rows){
+  if(!rows || rows.length<2) return alert('File kosong atau hanya berisi header.');
+  const headers = rows[0];
+  const iName  = pickColumn(headers, ['nama','produk','product','name','item','barang']);
+  const iSize  = pickColumn(headers, ['ukuran','size']);
+  const iCat   = pickColumn(headers, ['kategori','category','jenis','type']);
+  const iStock = pickColumn(headers, ['stokawal','stockawal','stok','stock','qty','jumlah']);
+  const iAct   = pickColumn(headers, ['activity','aktivitas','untuk3activity','3activity','reservasi']);
+  if(iName<0) return alert('Kolom "Nama" / "Produk" tidak ditemukan.\nGunakan header: Nama; Ukuran; Stok Awal; Activity');
+  const items = [];
+  for(let r=1;r<rows.length;r++){
+    const row = rows[r]; if(!row) continue;
+    const name = String(row[iName]||'').trim();
+    if(!name || /^(no|nomor|total|grand)/i.test(name)) continue;
+    const toNum = v => +String(v==null?'':v).replace(/[^\d.-]/g,'')||0;
+    items.push({
+      name,
+      size: ((iSize>=0?String(row[iSize]||''):'').trim()) || '-',
+      category: (iCat>=0 ? String(row[iCat]||'SELL') : 'SELL').trim().toUpperCase()==='ACTIVITY' ? 'ACTIVITY' : 'SELL',
+      stock: iStock>=0 ? toNum(row[iStock]) : 0,
+      activity: iAct>=0 ? toNum(row[iAct]) : 0
+    });
+  }
+  if(!items.length) return alert('Tidak ada baris produk yang valid ditemukan.');
+  const mode = prompt('Ditemukan '+items.length+' produk.\n\nPilih mode (ketik salah satu):\n• REPLACE — hapus semua produk lama, ganti baru\n• MERGE   — update produk yg nama+ukuran sama, tambah yg baru\n• APPEND  — tambahkan semua sebagai entri baru\n\n(Kosongkan = APPEND)','APPEND');
+  if(mode===null) return;
+  const m = (mode||'APPEND').toUpperCase().trim();
+  if(m==='REPLACE'){
+    if(!confirm('Yakin HAPUS '+products.length+' produk lama dan ganti dengan '+items.length+' produk baru?')) return;
+    products = [];
+    items.forEach(it=>products.push({id:uid(),...it}));
+  } else if(m==='MERGE'){
+    let added=0, updated=0;
+    items.forEach(it=>{
+      const ex = products.find(p=>p.name.toLowerCase()===it.name.toLowerCase() && (p.size||'-').toLowerCase()===(it.size||'-').toLowerCase());
+      if(ex){ Object.assign(ex,it); updated++; } else { products.push({id:uid(),...it}); added++; }
+    });
+    saveProducts(); render();
+    return alert('Selesai. '+added+' ditambahkan, '+updated+' diperbarui.');
+  } else {
+    items.forEach(it=>products.push({id:uid(),...it}));
+  }
+  saveProducts(); render();
+  alert('Berhasil import '+items.length+' produk ('+m+').');
+}
+
+document.getElementById('import-products').onchange = e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const name = f.name.toLowerCase();
+  const r = new FileReader();
+  if(name.endsWith('.xlsx') || name.endsWith('.xls')){
+    if(typeof XLSX==='undefined'){
+      e.target.value=''; return alert('Library Excel (xlsx) belum termuat.\nPastikan terkoneksi internet lalu refresh halaman.');
+    }
+    r.onload = ()=>{
+      try{
+        const wb = XLSX.read(new Uint8Array(r.result),{type:'array'});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:'',blankrows:false});
+        applyImportedProducts(rows);
+      }catch(err){alert('Gagal membaca Excel: '+err.message);}
+      e.target.value='';
+    };
+    r.readAsArrayBuffer(f);
+  } else {
+    r.onload = ()=>{
+      try{ applyImportedProducts(parseCSVText(String(r.result||''))); }
+      catch(err){alert('Gagal membaca CSV: '+err.message);}
+      e.target.value='';
+    };
+    r.readAsText(f,'UTF-8');
+  }
+};
+
+/* ============ LOGO UPLOAD (saved to localStorage) ============ */
+(function(){
+  const img = document.getElementById('brand-logo');
+  const saved = localStorage.getItem('sbnet_logo');
+  if(saved){ img.src = saved; }
+  document.getElementById('logo-upload').onchange = e=>{
+    const f = e.target.files[0]; if(!f) return;
+    if(f.size > 2*1024*1024){ if(!confirm('Logo > 2MB, mungkin lambat. Lanjut?')) { e.target.value=''; return; } }
+    const r = new FileReader();
+    r.onload = ()=>{ img.src = r.result; localStorage.setItem('sbnet_logo', r.result); };
+    r.readAsDataURL(f);
+    e.target.value='';
+  };
+})();
+
+/* ============ GOOGLE SHEETS CLOUD SYNC ============ */
+const LS_CLOUD_URL = 'sbnet_cloud_url';
+const LS_CLOUD_AUTO = 'sbnet_cloud_auto';
+// Default Web App URL (so Viewer on any device auto-connects without setup)
+const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzAC4uumscumEtq2PdjmJso-WTGTubp_OjX_w2HlFH7KRWdS88r-u0RV9Vm9z4ljNWXbQ/exec';
+let cloudUrl = localStorage.getItem(LS_CLOUD_URL) || DEFAULT_CLOUD_URL || '';
+// Default auto-sync ON kalau URL sudah ada dan setting belum pernah diatur
+let cloudAuto = localStorage.getItem(LS_CLOUD_AUTO) === null ? !!cloudUrl : localStorage.getItem(LS_CLOUD_AUTO) === '1';
+let cloudPushTimer = null;
+let cloudPollTimer = null;
+let cloudBusy = false;
+const CLOUD_POLL_MS = 5000; // auto-pull setiap 5 detik (seimbang untuk banyak device)
+
+function cloudInit(){
+  const urlInput = document.getElementById('cloud-url');
+  const autoCb = document.getElementById('cloud-auto');
+  if(urlInput) urlInput.value = cloudUrl;
+  if(autoCb){
+    autoCb.checked = cloudAuto;
+    autoCb.onchange = ()=>{ cloudAuto = autoCb.checked; localStorage.setItem(LS_CLOUD_AUTO, cloudAuto?'1':'0'); setCloudStatus(); };
+  }
+  setCloudStatus();
+  startCloudPoll();
+}
+function startCloudPoll(){
+  stopCloudPoll();
+  if(!cloudUrl) return;
+  cloudPollTimer = setInterval(()=>{
+    if(document.hidden || cloudBusy) return;
+    pullFromCloud(false);
+  }, CLOUD_POLL_MS);
+}
+function stopCloudPoll(){
+  if(cloudPollTimer){ clearInterval(cloudPollTimer); cloudPollTimer = null; }
+}
+// Saat tab kembali aktif (user switch dari tab lain) → langsung pull
+document.addEventListener('visibilitychange', ()=>{
+  if(!document.hidden && cloudUrl && !cloudBusy){
+    setTimeout(()=>pullFromCloud(false), 200);
+  }
+});
+function setCloudStatus(msg){
+  const el = document.getElementById('cloud-status'); if(!el) return;
+  if(msg){ el.textContent = msg; return; }
+  if(!cloudUrl){ el.textContent = '⚠️ Belum ada URL. Tempelkan Web App URL dari Apps Script.'; return; }
+  el.textContent = '✅ Tersambung'+(cloudAuto?' — auto-sync aktif':' — mode manual');
+}
+function saveCloudUrl(){
+  const v = document.getElementById('cloud-url').value.trim();
+  if(v && !/^https:\/\/script\.google\.com\//.test(v)) return alert('URL tidak valid. Pastikan diawali https://script.google.com/...');
+  const isNew = !cloudUrl && v;
+  cloudUrl = v; localStorage.setItem(LS_CLOUD_URL, v);
+  // Default auto-sync ON saat URL pertama kali diisi
+  if(isNew && localStorage.getItem(LS_CLOUD_AUTO) === null){
+    cloudAuto = true;
+    localStorage.setItem(LS_CLOUD_AUTO, '1');
+    const cb = document.getElementById('cloud-auto'); if(cb) cb.checked = true;
+  }
+  setCloudStatus('💾 URL disimpan.');
+  startCloudPoll();
+  if(!v){ stopCloudPoll(); return; }
+  // Auto-pull setelah simpan URL
+  if(products.length===0 && trx.length===0){
+    setCloudStatus('💾 URL disimpan. Menarik data dari Cloud...');
+    setTimeout(()=>pullFromCloud(false), 200);
+  } else {
+    if(confirm('✅ URL disimpan!\n\nTarik data dari Google Sheets sekarang? (akan menimpa data lokal)')){
+      pullFromCloud(false);
+    } else {
+      setTimeout(setCloudStatus, 2000);
+    }
+  }
+}
+async function pushToCloud(loud){
+  if(role==='viewer'){ if(loud) alert('👁️ Mode Viewer: tidak bisa push. Ganti ke Mode Admin dulu.'); return; }
+  if(!cloudUrl){ if(loud) alert('Set Apps Script URL dulu di tab Backup.'); return; }
+  if(cloudBusy){ if(loud) alert('Sync sedang berjalan, tunggu sebentar.'); return; }
+  // SAFEGUARD: jangan timpa Cloud dengan data kosong
+  if(products.length===0 && trx.length===0){
+    if(loud){
+      if(!confirm('⚠️ Data lokal KOSONG!\n\nKalau Push sekarang, data di Google Sheets juga akan jadi kosong (data lama tertimpa).\n\nBiasanya kamu mau klik ⬇️ Pull, bukan ⬆️ Push.\n\nTetap lanjut Push (kosongkan Sheet)?')){
+        setCloudStatus('❌ Push dibatalkan (data lokal kosong)');
+        return;
+      }
+    } else {
+      // auto-push dengan data kosong → skip, jangan timpa Cloud
+      setCloudStatus('⏸️ Auto-push dilewati (data lokal kosong)');
+      return;
+    }
+  }
+  cloudBusy = true; setCloudStatus('⬆️ Pushing...');
+  try{
+    const res = await fetch(cloudUrl,{method:'POST',body:JSON.stringify({products,trx})});
+    const d = await res.json();
+    if(!d.ok) throw new Error(d.error||'Server error');
+    setCloudStatus('✅ Pushed @ '+new Date().toLocaleTimeString('id-ID'));
+    if(loud) alert('✅ Data berhasil dipush ke Google Sheets.');
+  }catch(err){
+    setCloudStatus('❌ Push gagal: '+err.message);
+    if(loud) alert('Gagal push: '+err.message);
+  } finally { cloudBusy = false; }
+}
+async function pullFromCloud(loud){
+  if(!cloudUrl){ if(loud) alert('Set Apps Script URL dulu di tab Backup.'); return; }
+  if(loud && !confirm('Tarik data dari Cloud akan MENIMPA data lokal. Lanjut?')) return;
+  if(cloudBusy){ if(loud) alert('Sync sedang berjalan, tunggu sebentar.'); return; }
+  cloudBusy = true;
+  // Jangan bikin status terlihat "ngeload terus" saat mode realtime polling
+  if(loud) setCloudStatus('⬇️ Pulling...');
+  try{
+    const res = await fetch(cloudUrl);
+    const d = await res.json();
+    if(!d.ok) throw new Error(d.error||'Server error');
+    // only apply if server ts is newer than last applied (prevents flicker / reordering)
+    const LS_LAST_TS = 'sbnet_cloud_last_ts';
+    const lastTs = localStorage.getItem(LS_LAST_TS) || '';
+    const serverTs = String(d.ts || '');
+    if(serverTs && lastTs && serverTs <= lastTs && !loud){
+      // Up-to-date: jangan update status terus-terusan
+      return;
+    }
+
+    products = (d.products||[]).map(p=>({
+      id: String(p.id),
+      name: String(p.name||''),
+      size: String(p.size||'-'),
+      category: String(p.category||'SELL').toUpperCase()==='ACTIVITY' ? 'ACTIVITY' : 'SELL',
+      stock: +p.stock||0,
+      activity: +p.activity||0
+    }));
+    trx = (d.trx||[]).map(t=>({
+      id: String(t.id),
+      type: String(t.type||'IN'),
+      tanggal: String(t.tanggal||''),
+      hari: String(t.hari||''),
+      jam: String(t.jam||''),
+      productId: String(t.productId||''),
+      qty: +t.qty||0,
+      picFrom: String(t.picFrom||''),
+      picTo: String(t.picTo||''),
+      note: String(t.note||''),
+      photoUrl: t.photoUrl ? String(t.photoUrl) : undefined,
+      photoId: t.photoId ? String(t.photoId) : undefined,
+      createdAt: String(t.createdAt||'')
+    }));
+    localStorage.setItem(LS_PRODUCTS, JSON.stringify(products));
+    localStorage.setItem(LS_TRX, JSON.stringify(trx));
+    if(serverTs) localStorage.setItem(LS_LAST_TS, serverTs);
+    render();
+    if(products.length===0 && trx.length===0){
+      setCloudStatus('⚠️ Cloud kosong — belum ada data di Google Sheets');
+      if(loud) alert('⚠️ Data Cloud masih kosong.\n\nSolusi:\n1) Pastikan tab Google Sheet sudah ada: Merch Sell, Merch Activities, trx\n2) Di device Admin: import produk → lalu Push ke Cloud');
+      return;
+    }
+    if(loud){
+      setCloudStatus('✅ Pulled '+products.length+' produk + '+trx.length+' transaksi @ '+new Date().toLocaleTimeString('id-ID'));
+    } else {
+      // Status singkat saat polling realtime
+      setCloudStatus('✅ Tersinkron (realtime)');
+    }
+    if(loud) alert('✅ Data berhasil ditarik dari Google Sheets.');
+  }catch(err){
+    setCloudStatus('❌ Pull gagal: '+err.message);
+    if(loud) alert('Gagal pull: '+err.message);
+  } finally { cloudBusy = false; }
+}
+function scheduleCloudPush(){
+  if(typeof cloudAuto==='undefined' || typeof cloudUrl==='undefined') return;
+  if(!cloudAuto || !cloudUrl) return;
+  if(typeof role!=='undefined' && role==='viewer') return; // Viewer tidak boleh push
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(()=>pushToCloud(false), 1500);
+}
+
+/* ============ ROLE MODE (Admin / Viewer) ============ */
+const LS_ROLE = 'sbnet_role';
+let role = localStorage.getItem(LS_ROLE) || 'viewer'; // Default: viewer (aman, tidak bisa timpa data)
+function applyRoleUI(){
+  document.body.classList.toggle('viewer-mode', role==='viewer');
+  const badge = document.getElementById('role-badge');
+  if(badge){
+    badge.className = 'role-badge ' + (role==='admin' ? 'role-admin' : 'role-viewer');
+    badge.textContent = role==='admin' ? '🛡️ Admin' : '👁️ Viewer';
+  }
+  const info = document.getElementById('role-info');
+  if(info){
+    info.innerHTML = role==='admin'
+      ? '<b style="color:#86efac">🛡️ Mode Admin aktif</b> — bisa edit, input, & push ke Cloud'
+      : '<b style="color:#cbd5e1">👁️ Mode Viewer aktif</b> — read-only, hanya auto-pull dari Cloud';
+  }
+  render();
+}
+function toggleRole(){
+  if(role==='admin'){
+    if(confirm('Beralih ke Mode Viewer?\n\nSetelah ini kamu tidak bisa edit/input/push apapun — hanya melihat data dari Cloud.')){
+      role='viewer'; localStorage.setItem(LS_ROLE,'viewer'); applyRoleUI();
+    }
+  } else {
+    const pin = prompt('⚠️ Mode Admin\n\nMENGUBAH data.\ncukup lihat, kalau bukan admin / hanya admin yang rians tunjuk yang bisa akses.\n\ncukup lihat:');
+    if(pin && pin.trim().toLowerCase()==='lummina'){
+      role='admin'; localStorage.setItem(LS_ROLE,'admin'); applyRoleUI();
+      alert('✅ Mode Admin aktif. Kamu sekarang bisa input & push ke Cloud.');
+    } else if(pin!==null){
+      alert('❌ Kata kunci salah. Tetap di Mode Viewer.');
+    }
+  }
+}
+
+/* ============ INIT ============ */
+render();
+applyRoleUI();
+cloudInit();
+// Auto-pull on load: selalu pull kalau URL sudah ada, supaya data konsisten antar perangkat
+if(cloudUrl) setTimeout(()=>pullFromCloud(false), 600);
+</script>
+</body>
+</html>
